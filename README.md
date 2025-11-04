@@ -1,1 +1,1 @@
-Partie server du projet  execute sur l'Odroid-C2
+Partie serveur du projet  execute sur l'Odroid-C2

@@ -5,9 +5,9 @@
     "tasks": [
 	// 5.2. {4-6} 
         {
-            "label": "Build Debug with Yocto SDK",
+            "label": "Build Debug",
             "type": "shell",
-            "command": "source /opt/poky/4.0.28/environment-setup-cortexa53-poky-linux && mkdir -p build && cd build && pwd && cmake -G \"Unix Makefiles\" -DCMAKE_BUILD_TYPE=Debug .. && make",
+            "command": "mkdir -p build && cd build && cmake -G \"Unix Makefiles\" -DCMAKE_BUILD_TYPE=Debug .. && make",
             "group": {
                 "kind": "build",
                 "isdefault": true
@@ -25,30 +25,13 @@
         },
 	// 5.2. {8} 
 	    {
-           "label": "Build Release with Yocto SDK",
+           "label": "Build Release",
             "type": "shell",
-            "command": "source /opt/poky/4.0.28/environment-setup-cortexa53-poky-linux && mkdir -p build && cd build && pwd && cmake -G \"Unix Makefiles\" -DCMAKE_BUILD_TYPE=Release .. && make",
+            "command": "mkdir -p build && cd build && cmake -G \"Unix Makefiles\" -DCMAKE_BUILD_TYPE=Release .. && make",
             "group": {
                 "kind": "build",
                  "isdefault": false
             }
         },
-        {
-            "label": "Deploy to Odroid and start gdbserver",
-            "isBackground": true,
-            "type": "shell",
-            "command": "sh",
-            "problemMatcher": {
-                "base": "$gcc",
-                "background": {
-                    "activeOnStart": true,
-                    "beginsPattern": "Deploying on Target",
-                    "endsPattern": "Starting gdbserver on Target",
-                }
-            },
-            "args": [
-                "./odroid-deploy-gdbserver.sh"
-            ]
-        }
     ]
 }
