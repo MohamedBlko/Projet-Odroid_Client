@@ -7,17 +7,17 @@
         {
             "label": "Build Debug",
             "type": "shell",
-            "command": "mkdir -p build && cd build && cmake -G \"Unix Makefiles\" -DCMAKE_BUILD_TYPE=Debug .. && make",
+            "command": "rm -rf doxygen && mkdir -p build && doxygen && cd build && cmake -G \"Unix Makefiles\" -DCMAKE_BUILD_TYPE=Debug .. && make",
             "group": {
                 "kind": "build",
-                "isdefault": true
+                "isDefault": true
             }
         },
-	// 5.2. {7} 
-        {
+	// 5.2. {7}  // commenter parce qu<integrer dans la commande de debug pour simpliciter et pragmatisme
+       {
            "label": "build clean",
             "type": "shell",
-            "command": "rm -rf build/*",
+            "command": "rm -rf build",
             "group": {
                 "kind": "build",
                  "isdefault": false
@@ -27,7 +27,7 @@
 	    {
            "label": "Build Release",
             "type": "shell",
-            "command": "mkdir -p build && cd build && cmake -G \"Unix Makefiles\" -DCMAKE_BUILD_TYPE=Release .. && make",
+            "command": "rm -rf doxygen && mkdir -p build && doxygen && cd build && cmake -G \"Unix Makefiles\" -DCMAKE_BUILD_TYPE=Release .. && make",
             "group": {
                 "kind": "build",
                  "isdefault": false

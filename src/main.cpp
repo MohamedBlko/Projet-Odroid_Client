@@ -1,98 +1,78 @@
-#include <arpa/inet.h>
+/// @file main.cpp
+/// @brief Programme principal du client TCP pour la communication avec
+/// l'Odroid-C2.
+/// @author Equipe 4205_27
+/// @date 2025-11-04
+#include "Client.h"
 #include <chrono>
 #include <iostream>
 #include <opencv2/opencv.hpp>
-#include <unistd.h>
 
-// Constantes globales
-constexpr int PORT = 4099;
-constexpr const char *SERVER_IP = "192.168.7.2";
-constexpr int DELAY_MS = 30;
-constexpr int FRAME_WIDTH = 640;  // Largeur de l'image
-constexpr int FRAME_HEIGHT = 840; // Hauteur dde l'image
-
+/// @brief Point d'entrée du programme client TCP.
+/// @details
+/// - Initialise un client TCP.
+/// - Envoie 'c' ou 'k' selon la touche appuyée.
+/// - Affiche une image OpenCV.
+/// - Quitte proprement lorsque le serveur retourne 'k'.
+/// @return 0 si succès, un code d'erreur sinon.
 int main() {
-  // Création du socket TCP
-  int clientSocket = socket(AF_INET, SOCK_STREAM, 0);
-  if (clientSocket < 0) {
-    perror("Échec de création du socket");
-    return EXIT_FAILURE;
-  }
-
-  // Configuration de l’adresse du serveur
-  sockaddr_in serverAddress{};
-  serverAddress.sin_family = AF_INET;
-  serverAddress.sin_port = htons(PORT);
-
-  // Conversion de l’adresse IP texte en binaire
-  if (inet_pton(AF_INET, SERVER_IP, &serverAddress.sin_addr) <= 0) {
-    std::cerr << "Adresse IP invalide : " << SERVER_IP << std::endl;
-    close(clientSocket);
-    return EXIT_FAILURE;
-  }
+  Client client;
 
   // Connexion au serveur
-  if (::connect(clientSocket, reinterpret_cast<sockaddr *>(&serverAddress),
-                sizeof(serverAddress)) < 0) {
-    perror("Échec de connexion au serveur");
-    close(clientSocket);
+  if (!client.Connect(SERVER_IP, PORT)) {
     return EXIT_FAILURE;
   }
 
-  std::cout << "Connexion établie avec le serveur " << SERVER_IP << ":" << PORT
-            << std::endl;
+  std::cout << "Connexion établie avec " << SERVER_IP << ":" << PORT << "\n";
 
-  // Création de la fenêtre OpenCV
+  // Image vide pour OpenCV
+  cv::Mat frame{FRAME_HEIGHT, FRAME_WIDTH, CV_8UC3, cv::Scalar(0, 0, 0)};
   cv::namedWindow("Surveillance vidéo", cv::WINDOW_AUTOSIZE);
-  cv::Mat frame(FRAME_HEIGHT, FRAME_WIDTH, CV_8UC3, cv::Scalar(0, 0, 0));
 
-  // Boucle principale
-  while (true) {
-    // Affichage de l’image
-    cv::imshow("Surveillance vidéo", frame);
+  bool running = true;
 
-    // Capture de l’instant de départ
+  while (running) {
     auto start = std::chrono::steady_clock::now();
 
-    // Lecture clavier (attente 30 ms)
+    cv::imshow("Surveillance vidéo", frame);
     int key = cv::waitKey(DELAY_MS);
 
-    char sendKey = 'c';      // par défaut, continuer
-    char keyReceived = '\0'; // réponse serveur
+    // Touche par défaut
+    char sendKey = 'c';
 
+    // Si 'q' → arrêt
     if (key == 'q') {
       std::cout << "Arrêt demandé !" << std::endl;
       sendKey = 'k';
-    }
-
-    // Envoi du caractère au serveur
-    if (::send(clientSocket, &sendKey, sizeof(sendKey), 0) < 0) {
-      perror("Erreur d’envoi de donnée");
-      ;
-    }
-
-    // Réception du caractère du serveur
-    if (::recv(clientSocket, &keyReceived, sizeof(keyReceived), 0) <= 0) {
-      perror("Erreur de réception de donnée");
       break;
     }
 
-    // Gestion de la réponse
-    if (keyReceived == 'k') {
+    // Envoi au serveur
+    if (!client.SendChar(sendKey)) {
+      std::cerr << "Erreur d'envoi\n";
       break;
-    } else if (keyReceived == 'o') {
-      std::cout << "OK." << std::endl; // juste pour test
     }
 
-    // Calcul du temps d’exécution de la boucle
+    // Réception depuis le serveur
+    auto received = client.ReceiveChar();
+    if (!received) { // Vérifie si une valeur a été reçue
+      std::cerr << "Erreur de réception\n";
+      break;
+    }
+
+    // Si le serveur envoie 'k' → on quitte
+    if (*received == 'k') {
+      running = false;
+    }
+
+    // Durée de la boucle
     auto end = std::chrono::steady_clock::now();
-    auto durationMs =
-        std::chrono::duration_cast<std::chrono::milliseconds>(end - start)
-            .count();
-    std::cout << "Durée de la boucle: " << durationMs << " ms" << std::endl;
+    auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(end - start)
+                  .count();
+
+    std::cout << "Durée de la boucle : " << ms << " ms\n";
   }
-  // Fin du programme
-  std::cout << "Programme terminé." << std::endl;
-  ::close(clientSocket);
-  return 0;
+
+  std::cout << "Programme terminé.\n";
+  return EXIT_SUCCESS;
 }
