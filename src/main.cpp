@@ -1,125 +1,96 @@
-#include <arpa/inet.h>
+/// @file main.cpp
+/// @brief Programme principal du client TCP (Livrable 2).
+///        Reçoit des images OpenCV envoyées par le serveur Odroid-C2.
+/// @date 2025-11-14
+/// @author
+/// Équipe 4205_27
+#include "Client.h"
 #include <chrono>
-#include <cstring>
 #include <iostream>
 #include <opencv2/opencv.hpp>
-#include <unistd.h>
+/// @brief Point d'entrée du programme client TCP du Livrable 2.
+/// @details
+/// Ce programme :
+/// - établit une connexion TCP avec le serveur Odroid-C2 ;
+/// - envoie les commandes 'c' (continuer) ou 'k' (arrêt) selon la touche
+/// appuyée ;
+/// - reçoit du serveur un accusé de réception ('o') avant la transmission de
+/// l'image ;
+/// - reçoit ensuite une image OpenCV complète (dimensions + type + données
+/// brutes) ;
+/// - affiche l'image dans une fenêtre OpenCV en temps réel ;
+/// - termine son exécution proprement lorsque le serveur envoie 'k' en réponse.
+/// @return EXIT_SUCCESS en cas de succès, EXIT_FAILURE en cas d'erreur.
 
-// -----------------------------------------------------------------------------
-// Constantes globales
-// -----------------------------------------------------------------------------
-constexpr int PORT = 4099;
-constexpr const char *SERVER_IP = "192.168.7.2";
-constexpr int FRAME_DELAY_MS = 30;
-
-// -----------------------------------------------------------------------------
-// Fonctions utilitaires
-// -----------------------------------------------------------------------------
-bool recvAll(int sock, void *buffer, size_t length) {
-  size_t total = 0;
-  while (total < length) {
-    ssize_t bytes =
-        ::recv(sock, static_cast<char *>(buffer) + total, length - total, 0);
-    if (bytes <= 0)
-      return false;
-    total += bytes;
-  }
-  return true;
-}
-
-// -----------------------------------------------------------------------------
-// Fonction principale
-// -----------------------------------------------------------------------------
 int main() {
-  // Création du socket TCP
-  int clientSocket = ::socket(AF_INET, SOCK_STREAM, 0);
-  if (clientSocket < 0) {
-    perror("Échec de création du socket");
-    return EXIT_FAILURE;
-  }
-
-  // Configuration de l’adresse du serveur
-  sockaddr_in serverAddress{};
-  serverAddress.sin_family = AF_INET;
-  serverAddress.sin_port = htons(PORT);
-
-  if (inet_pton(AF_INET, SERVER_IP, &serverAddress.sin_addr) <= 0) {
-    std::cerr << "Adresse IP invalide" << std::endl;
-    ::close(clientSocket);
-    return EXIT_FAILURE;
-  }
+  Client client;
 
   // Connexion au serveur
-  if (::connect(clientSocket, reinterpret_cast<sockaddr *>(&serverAddress),
-                sizeof(serverAddress)) < 0) {
-    perror("Échec de connexion");
-    ::close(clientSocket);
+  if (!client.Connect(SERVER_IP, PORT)) {
     return EXIT_FAILURE;
   }
 
-  std::cout << "Connexion établie avec le serveur " << SERVER_IP << ":" << PORT
-            << std::endl;
+  std::cout << "Connexion établie avec " << SERVER_IP << ":" << PORT << "\n";
 
-  // Fenêtre OpenCV
   cv::namedWindow("Surveillance vidéo", cv::WINDOW_AUTOSIZE);
 
-  // Boucle principale
-  while (true) {
+  bool running = true;
+
+  while (running) {
     auto start = std::chrono::steady_clock::now();
 
-    int key = cv::waitKey(FRAME_DELAY_MS);
-    char sendKey = 'c';      // par défaut : continuer]
-    char keyReceived = '\0'; // réponse du serveur
+    // Lecture clavier
+    int key = cv::waitKey(DELAY_MS);
+    // Touche par défaut
+    char sendKey = 'c';
 
+    // Si 'q' → arrêt
     if (key == 'q') {
       std::cout << "Arrêt demandé !" << std::endl;
       sendKey = 'k';
+      break;
     }
 
-    // Envoi du caractère au serveur
-    if (::send(clientSocket, &sendKey, 1, 0) <= 0)
+    // Envoi au serveur
+    if (!client.SendChar(sendKey)) {
+      std::cerr << "Erreur d'envoi\n";
       break;
+    }
 
-    // Réception du caractère de réponse
-    if (::recv(clientSocket, &keyReceived, 1, 0) <= 0)
+    // Réception depuis le serveur
+    auto received = client.ReceiveChar();
+    if (!received) { // Vérifie si une valeur a été reçue
+      std::cerr << "Erreur de réception\n";
       break;
+    }
 
-    if (keyReceived == 'k')
+    // Si le serveur envoie 'k' → on quitte
+    if (*received == 'k') {
       break;
-    if (keyReceived != 'o')
-      continue; // on attend seulement 'o' avant image
+    }
+    if (*received != 'o')
+      continue;
 
-    // Réception des métadonnées
-    int rows = 0, cols = 0, type = 0;
-    if (!recvAll(clientSocket, &rows, sizeof(int)))
+    // Réception de l’image
+    cv::Mat frame;
+    if (!client.ReceiveImage(frame)) {
+      std::cerr << "Erreur réception image\n";
       break;
-    if (!recvAll(clientSocket, &cols, sizeof(int)))
-      break;
-    if (!recvAll(clientSocket, &type, sizeof(int)))
-      break;
+    }
 
-    // Allocation de l'image
-    cv::Mat frame(rows, cols, type);
-    size_t dataSize = frame.total() * frame.elemSize();
-
-    // Réception des pixels
-    if (!recvAll(clientSocket, frame.data, dataSize))
-      break;
-
-    // Affichage
     cv::imshow("Surveillance vidéo", frame);
 
-    // Chronométrage
-    auto end = std::chrono::steady_clock::now();
-    auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(end - start)
+    // Durée du cycle
+    auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                  std::chrono::steady_clock::now() - start)
                   .count();
-    std::cout << "Durée du cycle : " << ms << " ms" << std::endl;
+
+    std::cout << "Durée cycle : " << ms << " ms\n";
 
     if (sendKey == 'k')
       break;
   }
 
-  std::cout << "Programme client terminé." << std::endl;
-  ::close(clientSocket);
+  std::cout << "Programme client terminé.\n";
   return EXIT_SUCCESS;
 }
