@@ -1,6 +1,5 @@
 /// @file main.cpp
-/// @brief Programme principal du client TCP pour la communication avec
-/// l'Odroid-C2.
+/// @brief Programme principal du client TCP pour la communication avec l'Odroid-C2.
 /// @author Equipe 4205_27
 /// @date 2025-11-14
 #include "Client.h"
