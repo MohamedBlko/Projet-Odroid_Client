@@ -1,15 +1,9 @@
 /// @file Client.cpp
-<<<<<<< HEAD
-/// @brief Implémentation de la classe Client pour la communication TCP.
-/// @author Equipe 4205_27
-/// @date 2025-11-04
-=======
-/// @brief Implémentation des fonctions Client pour le Livrable 2.
+/// @brief Implémentation des fonctions Client.
 ///        Gère la connexion TCP, l'envoi/réception de caractères
 ///        et la réception d'une image OpenCV complète.
 /// @author Équipe 4205_27
 /// @date 2025-11-13
->>>>>>> L2/Reception_Img
 #include "Client.h"
 #include <iostream>
 #include <unistd.h>
@@ -59,10 +53,6 @@ bool Client::SendChar(char ch) const {
 
   return true;
 }
-<<<<<<< HEAD
-
-=======
->>>>>>> L2/Reception_Img
 std::optional<char> Client::ReceiveChar() const {
   char buffer{}; // Stocke le char
   const auto received = ::recv(_socketFd, &buffer, sizeof(buffer), 0);
@@ -73,8 +63,6 @@ std::optional<char> Client::ReceiveChar() const {
 
   return std::nullopt; // Rien reçu / erreur
 }
-<<<<<<< HEAD
-=======
 
 bool Client::RecvAll(void *buffer, size_t length) const {
   size_t total = 0;
@@ -113,4 +101,3 @@ bool Client::ReceiveImage(cv::Mat &frame) const {
   // Réception des pixels bruts
   return RecvAll(frame.data, dataSize);
 }
->>>>>>> L2/Reception_Img
