@@ -26,4 +26,4 @@ file(GLOB all_SRCS
 )
 
 add_executable(security_system ${all_SRCS})
-target_link_libraries(security_system PRIVATE ${OpenCV_LIBS})
+target_link_libraries(security_system PRIVATE ${OpenCV_LIBS} pthread)

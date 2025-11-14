@@ -67,6 +67,10 @@
         "span": "cpp",
         "sstream": "cpp",
         "text_encoding": "cpp",
-        "variant": "cpp"
+        "variant": "cpp",
+        "codecvt": "cpp",
+        "condition_variable": "cpp",
+        "mutex": "cpp",
+        "filesystem": "cpp"
     }
 }
