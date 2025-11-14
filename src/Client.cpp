@@ -82,7 +82,7 @@ bool Client::RecvAll(void *buffer, size_t length) const {
 }
 
 bool Client::ReceiveImage(cv::Mat &frame) const {
-  int rows = 0, cols = 0, type = 0;
+  auto rows = 0, cols = 0, type = 0;
 
   // Métadonnées : nombre de lignes, colonnes et type OpenCV
   if (!RecvAll(&rows, sizeof(int)))

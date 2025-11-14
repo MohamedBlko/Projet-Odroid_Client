@@ -21,7 +21,6 @@
 /// - affiche l'image dans une fenêtre OpenCV en temps réel ;
 /// - termine son exécution proprement lorsque le serveur envoie 'k' en réponse.
 /// @return EXIT_SUCCESS en cas de succès, EXIT_FAILURE en cas d'erreur.
-
 int main() {
   Client client;
 
@@ -40,7 +39,7 @@ int main() {
     auto start = std::chrono::steady_clock::now();
 
     // Lecture clavier
-    int key = cv::waitKey(DELAY_MS);
+    auto key = cv::waitKey(DELAY_MS);
     // Touche par défaut
     char sendKey = 'c';
 
@@ -48,7 +47,6 @@ int main() {
     if (key == 'q') {
       std::cout << "Arrêt demandé !" << std::endl;
       sendKey = 'k';
-      break;
     }
 
     // Envoi au serveur
@@ -86,9 +84,6 @@ int main() {
                   .count();
 
     std::cout << "Durée cycle : " << ms << " ms\n";
-
-    if (sendKey == 'k')
-      break;
   }
 
   std::cout << "Programme client terminé.\n";

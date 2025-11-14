@@ -43,7 +43,7 @@ public:
   Client();
 
   /// @brief Destructeur : ferme automatiquement le socket TCP si valide.
-  /// @note Implémente le pattern RAII pour garantir la libération des
+  /// @note Implémente le pattern pour garantir la libération des
   /// ressources.
   ~Client();
 
