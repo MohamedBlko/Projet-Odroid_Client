@@ -124,7 +124,7 @@ void Client::SaveImageThread(const cv::Mat frameCopy, int imgNum) {
 bool Client::ChangeResolution(char ch, bool firstTime) const {
 
   // ----------- cas spécial : première exécution -----------
-  auto height{800}, width{600}; // Valeurs par défaut
+  auto height{600}, width{800}; // Valeurs par défaut
   if (firstTime) {
     SendChar('r');
     ::send(_socketFd, &height, sizeof(int), 0);
