@@ -3,7 +3,7 @@
 ///        Gère la connexion TCP, l'envoi/réception de caractères
 ///        et la réception d'une image OpenCV complète.
 /// @author Équipe 4205_27
-/// @date 2025-11-14
+/// @date 2025-11-21
 #include "Client.h"
 #include <iostream>
 #include <thread>
