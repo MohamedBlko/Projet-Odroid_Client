@@ -92,12 +92,16 @@ int main() {
             << std::endl;
 
   cv::namedWindow("Surveillance vidéo", cv::WINDOW_AUTOSIZE);
-
+  int height = 600, width = 800;
+  char sendKey = 'r';
+  ::send(clientSocket, &sendKey, 1, 0);
+  ::send(clientSocket, &height, sizeof(int), 0);
+  ::send(clientSocket, &width, sizeof(int), 0);
   while (true) {
     auto start = std::chrono::steady_clock::now();
     int key = cv::waitKey(FRAME_DELAY_MS);
 
-    char sendKey = 'c';
+    sendKey = 'c';
     char keyReceived = '\0';
 
     // --- Gestion des entrées utilisateur ---
@@ -117,7 +121,6 @@ int main() {
         int choix;
         std::cin >> choix;
 
-        int height = 800, width = 600;
         switch (choix) {
         case 0:
           height = 144;
@@ -168,7 +171,7 @@ int main() {
     }
 
     if (keyReceived == 'p') {
-      std::cout << "Fin urgence : arrêt du programme (code -1)\n";
+      std::cout << "Fin urgence : arrêt du programme\n";
       ::close(clientSocket);
       return -1;
     }
