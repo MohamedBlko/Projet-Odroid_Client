@@ -1,146 +1,215 @@
-/// @file main.cpp
-/// @brief Programme principal du client TCP pour le Livrable 3.
-/// @details
-/// - établit une connexion TCP avec l’Odroid-C2 ;
-/// - envoie les commandes 'c', 'k' ou 'r' selon les touches appuyées ;
-/// - reçoit d’abord un accusé ('o', 'k' ou 'b') ;
-/// - reçoit ensuite une image complète OpenCV (métadonnées + pixels) ;
-/// - si le serveur retourne 'b', l’image est sauvegardée dans un thread ;
-/// - permet de changer la résolution de la caméra dynamiquement ;
-/// - termine proprement lorsque 'k' est reçu.
-///
-/// @author
-///   Équipe 4205_27
-/// @date
-///   2025-11-20
-#include "Client.h"
+#include <arpa/inet.h>
 #include <chrono>
+#include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <iostream>
+#include <mutex>
 #include <opencv2/opencv.hpp>
 #include <sys/stat.h>
 #include <thread>
 #include <unistd.h>
-/// @brief Point d’entrée du programme client TCP du Livrable 3.
-/// @details
-/// - établit une connexion TCP avec le serveur Odroid-C2 ;
-/// - envoie les commandes 'c' (continuer), 'k' (arrêt) ou 'r' (changer la
-///   résolution) selon les touches appuyées ;
-/// - reçoit une réponse du serveur :
-///      'o' → image normale,
-///      'b' → image à sauvegarder (bouton pressé côté Odroid-C2),
-///      'k' → arrêt ;
-/// - reçoit ensuite une image OpenCV complète (dimensions + type + données) ;
-/// - sauvegarde l’image dans un thread lorsque le serveur retourne 'b' ;
-/// - affiche l’image en temps réel dans une fenêtre OpenCV ;
-/// - termine proprement lorsque le serveur envoie 'k' ou lorsque l’utilisateur
-///   appuie sur 'q'.
-///
-/// @return EXIT_SUCCESS en cas d’exécution normale, EXIT_FAILURE en cas
-/// d’erreur.
 
+// -----------------------------------------------------------------------------
+// Constantes globales
+// -----------------------------------------------------------------------------
+constexpr int PORT = 4099;
+constexpr const char *SERVER_IP = "192.168.7.2";
+constexpr int FRAME_DELAY_MS = 30;
+
+// -----------------------------------------------------------------------------
+// Variables globales
+// -----------------------------------------------------------------------------
+int imageCounter = 0;
+std::mutex saveMutex;
+bool darkMode = false; // <--- Nouveau : indique si on est en mode sombre
+
+// -----------------------------------------------------------------------------
+// Fonction de réception complète
+// -----------------------------------------------------------------------------
+bool recvAll(int sock, void *buffer, size_t length) {
+  size_t total = 0;
+  while (total < length) {
+    ssize_t bytes =
+        ::recv(sock, static_cast<char *>(buffer) + total, length - total, 0);
+    if (bytes <= 0)
+      return false;
+    total += bytes;
+  }
+  return true;
+}
+
+// -----------------------------------------------------------------------------
+// Thread secondaire pour sauvegarder une image
+// -----------------------------------------------------------------------------
+void saveImageThread(const cv::Mat frameCopy, int imgNum) {
+  std::lock_guard<std::mutex> lock(saveMutex);
+  const char *imgdir{"../images/"};
+  std::string filename =
+      std::string(imgdir) + "image-" + std::to_string(imgNum) + ".png";
+
+  bool ok = cv::imwrite(filename, frameCopy);
+  if (!ok)
+    std::cerr << "Erreur : impossible d’écrire " << filename << std::endl;
+  else
+    std::cout << "Image sauvegardée : " << filename << std::endl;
+}
+
+// -----------------------------------------------------------------------------
+// Fonction principale
+// -----------------------------------------------------------------------------
 int main() {
-  // ---------------------------------------------------------------------------
-  // Nettoyage et préparation du dossier images/
-  // ---------------------------------------------------------------------------
-  system("rm -rf images");
-  mkdir("images", 0755);
-  std::cout << "Répertoire images/ recréé.\n";
+  try {
+    std::system("rm -rf images");
+    mkdir("images", 0755);
+    std::cout << "Répertoire images/ vidé et recréé proprement.\n";
+  } catch (const std::exception &e) {
+    std::cerr << "Erreur gestion dossier images/: " << e.what() << std::endl;
+  }
 
-  // ---------------------------------------------------------------------------
-  // Création du client TCP et connexion au serveur
-  // ---------------------------------------------------------------------------
-  Client client;
-
-  if (!client.Connect(SERVER_IP, PORT)) {
+  int clientSocket = ::socket(AF_INET, SOCK_STREAM, 0);
+  if (clientSocket < 0) {
+    perror("Échec de création du socket");
     return EXIT_FAILURE;
   }
-  bool startProg{true};
-  while (startProg) {
-    if (!client.ChangeResolution('r', startProg)) {
-      std::cerr << "Erreur lors du changement de résolution.\n";
-    } else {
-      startProg = false;
-    }
+
+  sockaddr_in serverAddress{};
+  serverAddress.sin_family = AF_INET;
+  serverAddress.sin_port = htons(PORT);
+  if (inet_pton(AF_INET, SERVER_IP, &serverAddress.sin_addr) <= 0) {
+    std::cerr << "Adresse IP invalide : " << SERVER_IP << std::endl;
+    ::close(clientSocket);
+    return EXIT_FAILURE;
   }
+
+  if (::connect(clientSocket, reinterpret_cast<sockaddr *>(&serverAddress),
+                sizeof(serverAddress)) < 0) {
+    perror("Échec de connexion");
+    ::close(clientSocket);
+    return EXIT_FAILURE;
+  }
+  std::cout << "Connexion établie avec le serveur " << SERVER_IP << ":" << PORT
+            << std::endl;
 
   cv::namedWindow("Surveillance vidéo", cv::WINDOW_AUTOSIZE);
 
-  bool running = true;
-
-  // ---------------------------------------------------------------------------
-  // Boucle principale
-  // ---------------------------------------------------------------------------
-  while (running) {
+  while (true) {
     auto start = std::chrono::steady_clock::now();
+    int key = cv::waitKey(FRAME_DELAY_MS);
 
-    int key = cv::waitKey(DELAY_MS);
-    char sendKey = 'c';   // commande par défaut
-    char received = '\0'; // réponse du serveur
+    char sendKey = 'c';
+    char keyReceived = '\0';
 
-    // ----------- arrêt (‘q’) -------------------------------------------------
-    if (key == 'q') {
-      std::cout << "Arrêt demandé.\n";
-      sendKey = 'k';
-    }
-
-    // ----------- changement de résolution (‘r’) ------------------------------
-    if (key == 'r') {
-      if (!client.ChangeResolution(key, startProg)) {
-        std::cerr << "Erreur lors du changement de résolution.\n";
+    // --- Gestion des entrées utilisateur ---
+    if (!darkMode) {
+      // Touche 'q' = arrêt normal
+      if (key == 'q') {
+        std::cout << "Arrêt demandé par l’utilisateur." << std::endl;
+        sendKey = 'k';
       }
-      continue;
+
+      // Touche 'r' = changement de résolution
+      if (key == 'r') {
+        std::cout << "\n--- Choix de résolution ---" << std::endl;
+        std::cout
+            << "0 : 176 x 144\n1 : 432 x 240\n2 : 800 x 600\n3 : 960 x 720\n";
+        std::cout << "Faites votre choix : ";
+        int choix;
+        std::cin >> choix;
+
+        int height = 800, width = 600;
+        switch (choix) {
+        case 0:
+          height = 144;
+          width = 176;
+          break;
+        case 1:
+          height = 240;
+          width = 432;
+          break;
+        case 2:
+          height = 600;
+          width = 800;
+          break;
+        case 3:
+          height = 720;
+          width = 960;
+          break;
+        default:
+          std::cout << "Choix invalide.\n";
+          break;
+        }
+
+        sendKey = 'r';
+        ::send(clientSocket, &sendKey, 1, 0);
+        ::send(clientSocket, &height, sizeof(int), 0);
+        ::send(clientSocket, &width, sizeof(int), 0);
+        continue;
+      }
     }
 
-    // ----------- envoi de la commande ---------------------------------------
-    if (!client.SendChar(sendKey)) {
-      std::cerr << "Erreur d’envoi.\n";
+    // --- Envoi du message principal ---
+    if (::send(clientSocket, &sendKey, 1, 0) <= 0)
       break;
-    }
 
-    // ----------- réception du code serveur ----------------------------------
-    auto resp = client.ReceiveChar();
-    if (!resp) {
-      std::cerr << "Erreur réception.\n";
+    // --- Réception du code du serveur ---
+    if (::recv(clientSocket, &keyReceived, 1, 0) <= 0)
       break;
-    }
-    received = *resp;
 
-    // ‘k’ → arrêt demandé par le serveur
-    if (received == 'k') {
-      running = false;
+    // --- Cas spéciaux Livrable 3 ---
+    if (keyReceived == 'd') {
+      darkMode = true;
+      cv::Mat noir = cv::Mat::zeros(480, 640, CV_8UC3);
+      cv::putText(noir, "Lumiere insuffisante", cv::Point(100, 240),
+                  cv::FONT_HERSHEY_SIMPLEX, 1.2, cv::Scalar(255, 255, 255), 2);
+      cv::imshow("Surveillance vidéo", noir);
+      cv::waitKey(FRAME_DELAY_MS);
+      continue; // sauter la réception d’image
+    }
+
+    if (keyReceived == 'p') {
+      std::cout << "Fin urgence : arrêt du programme (code -1)\n";
+      ::close(clientSocket);
+      return -1;
+    }
+
+    if (keyReceived == 'k')
       break;
+
+    if (keyReceived == 'o') {
+      darkMode = false; // la lumière est revenue
     }
 
-    // ----------- réception de l’image ---------------------------------------
-    cv::Mat frame;
-    if (!client.ReceiveImage(frame)) {
-      std::cerr << "Erreur réception image.\n";
+    // --- Réception des métadonnées de l’image ---
+    int rows = 0, cols = 0, type = 0;
+    if (!recvAll(clientSocket, &rows, sizeof(int)))
       break;
-    }
+    if (!recvAll(clientSocket, &cols, sizeof(int)))
+      break;
+    if (!recvAll(clientSocket, &type, sizeof(int)))
+      break;
 
+    cv::Mat frame(rows, cols, type);
+    size_t dataSize = frame.total() * frame.elemSize();
+    if (!recvAll(clientSocket, frame.data, dataSize))
+      break;
+
+    // --- Affichage de l’image normale ---
     cv::imshow("Surveillance vidéo", frame);
 
-    // ----------- sauvegarde si bouton pressé (serveur → 'b') -----------------
-    if (received == 'b') {
-      std::thread(Client::SaveImageThread, frame.clone(),
-                  Client::imageCounter++)
-          .detach();
-    }
+    if (keyReceived == 'b')
+      std::thread(saveImageThread, frame.clone(), imageCounter++).detach();
 
-    // -------------------------------------------------------------------------
-    // durée d'exécution d'un cycle
-    // -------------------------------------------------------------------------
-    auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-                  std::chrono::steady_clock::now() - start)
+    auto end = std::chrono::steady_clock::now();
+    auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(end - start)
                   .count();
-
-    std::cout << "Durée du cycle : " << ms << " ms\n";
+    std::cout << "Durée du cycle : " << ms << " ms" << std::endl;
 
     if (sendKey == 'k')
       break;
   }
 
-  std::cout << "Programme client terminé.\n";
+  std::cout << "Programme client terminé." << std::endl;
+  ::close(clientSocket);
   return EXIT_SUCCESS;
 }
