@@ -12,7 +12,7 @@
 /// Elle est utilisée dans le cadre du Livrable 2, où le serveur transmet
 /// des images brutes suivies de leurs métadonnées.
 /// @author Equipe 4205_27
-/// @date 2025-11-13
+/// @date 2025-11-21
 #ifndef CLIENT_H
 #define CLIENT_H
 
@@ -96,8 +96,9 @@ public:
   /// Le serveur ajuste ensuite la capture vidéo en conséquence.
   ///
   /// @param[in] ch Caractère de commande ('r') envoyé au serveur.
-  /// @param[in] firstTime firstTime true si la fonction est appelée au démarrage
- ///                    du programme .
+  /// @param[in] firstTime firstTime true si la fonction est appelée au
+  /// démarrage
+  ///                    du programme .
   ///
   /// @return true si la commande et les dimensions ont été envoyées
   ///         correctement, false en cas d’erreur d’envoi.
