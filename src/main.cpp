@@ -10,7 +10,7 @@
 /// - termine proprement lorsque 'k' est reçu.
 ///
 /// @author Équipe 4205_27
-/// @date 2025-11-20
+/// @date 2025-11-28
 #include "Client.h"
 #include <chrono>
 #include <filesystem>

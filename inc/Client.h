@@ -12,7 +12,7 @@
 /// Elle est utilisée dans le cadre du Livrable 2, où le serveur transmet
 /// des images brutes suivies de leurs métadonnées.
 /// @author Equipe 4205_27
-/// @date 2025-11-27
+/// @date 2025-11-28
 #ifndef CLIENT_H
 #define CLIENT_H
 
