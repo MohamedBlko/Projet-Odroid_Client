@@ -127,7 +127,7 @@ void analyseQRAndSend(const std::string &imagePath) {
 // -----------------------------------------------------------------------------
 void saveImageThread(const cv::Mat frameCopy, int imgNum) {
   std::lock_guard<std::mutex> lock(saveMutex);
-  const char *imgdir{"../images/"};
+  const char *imgdir{"images/"};
   std::string filename =
       std::string(imgdir) + "image-" + std::to_string(imgNum) + ".png";
 
