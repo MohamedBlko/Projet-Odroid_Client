@@ -122,6 +122,7 @@ void Client::SaveImageThread(const cv::Mat frameCopy, int imgNum) {
     std::cerr << "Erreur : échec d’écrire " << filename << std::endl;
   else
     std::cout << "Image sauvegardée : " << filename << std::endl;
+
   // fork pour analyse QR
   pid_t pid = fork();
   if (pid == 0) {
