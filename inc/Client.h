@@ -1,18 +1,52 @@
 /// @file Client.h
-/// @brief Déclaration de la classe Client responsable de la communication TCP
-/// avec un serveur.
-/// @details
-/// Cette classe gère :
-/// - la création et la fermeture du socket TCP,
-/// - la connexion au serveur,
-/// - l’envoi et la réception de caractères,
-/// - la réception complète d’un bloc de données,
-/// - la réception d’une image OpenCV envoyée par le serveur.
+/// @brief Implémentation de la classe Client utilisée dans le projet
 ///
-/// Elle est utilisée dans le cadre du Livrable 2, où le serveur transmet
-/// des images brutes suivies de leurs métadonnées.
-/// @author Equipe 4205_27
-/// @date 2025-11-28
+/// @details
+/// Ce livrable étend les fonctionnalités introduites dans les livrables
+/// précédents. Le client assure désormais :
+///
+/// - **Gestion complète du flux vidéo :**
+///   - envoi des commandes 'c', 'r', 'k' au serveur ;
+///   - réception structurée d'une image OpenCV (dimensions) ;
+///   - affichage en temps réel.
+///
+/// - **Mode sombre (dark mode) :**
+///   - réception du code 'd' envoyé par le serveur lors d’une luminosité
+///     insuffisante ;
+///   - affichage d’un écran noir.
+///
+/// - **Sauvegarde locale d'images :**
+///   - création d’un répertoire images/ ;
+///   - sauvegarde automatique des images lors de la réception du code 'b' ;
+///   - utilisation d’un thread détaché protégé par un mutex.
+///
+/// - **Analyse de QR-code (ZBar) :**
+///   - déclenchement d’un processus enfant lors de la sauvegarde ;
+///   - analyse de l’image enregistrée pour détecter un QR ;
+///   - extraction de données texte ;
+///   - comparaison avec un fichier d’authentification local.
+///
+/// - **Connexion double-port :**
+///   - port 4099 : flux vidéo + commandes principales ;
+///   - port 4098 : envoi du résultat QR ('v', 'b' ou 'n') vers le serveur
+///     enfant de l’Odroid.
+///
+/// - **Synchronisation et robustesse :**/// Ajouts par rapport au Livrable 2 :
+/// - lecture du bouton-poussoir via un thread interne ;
+/// - détection d’un front 0→1 pour signaler une pression ;
+/// - gestion d’une commande supplémentaire 'r' pour modifier la résolution ;
+/// - réponse 'b' lorsque le bouton est pressé.
+///   - protection par mutex de l’accès au compteur d’images ;
+///   - gestion robuste des fermetures de socket et erreurs de lecture.
+///
+/// Ce module constitue la partie cliente de la chaîne complète :
+/**
+ *   Capture → Transmission → Affichage → Sauvegarde → Analyse QR → Validation
+ */
+///
+/// @date 2025-12-03
+/// @author
+/// Équipe 4205_27
 #ifndef CLIENT_H
 #define CLIENT_H
 
@@ -22,13 +56,16 @@
 #include <optional>
 
 /// @brief Port TCP utilisé pour la communication avec le serveur Odroid-C2.
-constexpr int PORT = 4099;
+constexpr auto PORT{4099};
+
+/// @brief Port secondaire (validation QR).
+constexpr auto PORT_CHILD{4098};
 
 /// @brief Adresse IP du serveur Odroid-C2.
-constexpr const char *SERVER_IP = "192.168.7.2";
+constexpr const auto *SERVER_IP{"192.168.7.2"};
 
 /// @brief Délai d'attente entre deux itérations de la boucle d'affichage (ms).
-constexpr int DELAY_MS = 30;
+constexpr auto DELAY_MS{30};
 
 /// @class Client
 /// @brief Classe permettant de gérer une connexion TCP simple.
@@ -101,11 +138,19 @@ public:
   ///
   /// @return true si la commande et les dimensions ont été envoyées
   ///         correctement, false en cas d’erreur d’envoi.
-  bool ChangeResolution(char ch, bool firstTime) const;
+  bool ChangeResolution(char ch, bool firstTime);
 
-  /// @brief Lance la sauvegarde d'une image lors de la commande 'b'.
-  /// @param[in] frame Image à sauvegarder.
-  void HandleButtonCapture(const cv::Mat &frame);
+  /// @brief Analyse un code QR présent dans une image et envoie le résultat.
+  /// @details Cette fonction statique ouvre le fichier image indiqué par le
+  /// chemin, tente de détecter et décoder un code QR, puis transmet
+  /// l’information extraite via le canal de communication prévu (par exemple
+  /// socket ou autre mécanisme).
+  /// @param[in] path Chemin du fichier image à analyser.
+  static void AnalyseQRAndSend(const std::string &path);
+
+  /// @brief Affiche un écran noir avec un message centré.
+  /// @param[in] msg    Texte à afficher.
+  void ShowCenteredMessage(const std::string &msg) const;
 
   /// @brief Mutex protégeant les accès à imageCounter.
   static std::mutex saveMutex;
@@ -113,12 +158,17 @@ public:
   /// @brief Compteur global d’images sauvegardées.
   static int imageCounter;
 
-  /// @brief Indique si le mode sombre (L3) est actif.
+  /// @brief Indique si le mode sombre est actif.
   bool darkMode = false;
 
 private:
   ///@brief Descripteur de fichier pour le socket TCP.
   int _socketFd;
+  /// @brief Hauteur de l’image ou de la fenêtre.
+  int _height;
+
+  /// @brief Largeur de l’image ou de la fenêtre .
+  int _width;
 };
 
 #endif // CLIENT_H

@@ -33,7 +33,7 @@ include_directories(
     ${PROJECT_SOURCE_DIR}/inc
     ${PROJECT_SOURCE_DIR}/src
     ${OpenCV_INCLUDE_DIRS}
-    ${ZBAR_INCLUDE_DIRS}   # ✅ correction ici
+    ${ZBAR_INCLUDE_DIRS}   # 
 )
 
 # --------------------------------------------------------------------------

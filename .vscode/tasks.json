@@ -7,7 +7,7 @@
         {
             "label": "Build Debug",
             "type": "shell",
-            "command": "rm -rf doxygen && mkdir -p images && touch images/image-0.png &&  mkdir -p build && doxygen && cd build && cmake -G \"Unix Makefiles\" -DCMAKE_BUILD_TYPE=Debug .. && make",
+            "command": "rm -rf doxygen images/image-0.png  &&  mkdir -p build && doxygen && cd build && cmake -G \"Unix Makefiles\" -DCMAKE_BUILD_TYPE=Debug .. && make",
             "group": {
                 "kind": "build",
                 "isDefault": true
@@ -17,7 +17,7 @@
        {
            "label": "build clean",
             "type": "shell",
-            "command": "rm -rf build",
+            "command": "rm -rf build && mkdir -p images && touch images/image-0.png ",
             "group": {
                 "kind": "build",
                  "isdefault": false
