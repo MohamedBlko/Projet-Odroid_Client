@@ -9,6 +9,7 @@
 #include <mutex>
 #include <opencv2/opencv.hpp>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <thread>
 #include <unistd.h>
 #include <zbar.h> // <--- Ajout pour la détection de QR
@@ -138,13 +139,34 @@ void saveImageThread(const cv::Mat frameCopy, int imgNum) {
     std::cout << "Image sauvegardée : " << filename << std::endl;
 
   // --- Nouvelle étape L4 : analyse QR dans un thread séparé ---
-  std::thread(analyseQRAndSend, filename).detach();
+  if (!ok) {
+    std::cerr << "Erreur : impossible d’écrire " << filename << std::endl;
+    return;
+  }
+
+  std::cout << "Image sauvegardée : " << filename << std::endl;
+
+  // --- Nouveau : démarrer un processus enfant pour l'analyse QR + connexion
+  // 4098 ---
+  pid_t pid = ::fork();
+  if (pid == 0) {
+    // Processus enfant : analyse QR et envoie le résultat à l'Odroid sur 4098
+    analyseQRAndSend(filename);
+    _exit(0);
+  } else if (pid < 0) {
+    perror("fork analyseQR");
+  }
 }
 
 // -----------------------------------------------------------------------------
 // Fonction principale
 // -----------------------------------------------------------------------------
 int main() {
+  int status;
+  while (waitpid(-1, &status, WNOHANG) > 0) {
+    // optionnel : log
+    std::cout << "[PARENT] Enfant terminé, status=" << status << "\n";
+  }
   // Nettoyage du répertoire images
   try {
     std::system("rm -rf images");
@@ -188,6 +210,12 @@ int main() {
 
   // --- Boucle principale ---
   while (true) {
+    int status;
+    while (waitpid(-1, &status, WNOHANG) > 0) {
+      // optionnel : log
+      std::cout << "[PARENT] Enfant terminé, status=" << status << "\n";
+    }
+
     auto start = std::chrono::steady_clock::now();
     int key = cv::waitKey(FRAME_DELAY_MS);
     sendKey = 'c';
@@ -246,9 +274,41 @@ int main() {
     // --- Gestion spéciale ---
     if (keyReceived == 'd') {
       darkMode = true;
-      cv::Mat noir = cv::Mat::zeros(480, 640, CV_8UC3);
-      cv::putText(noir, "Lumiere insuffisante", cv::Point(100, 240),
-                  cv::FONT_HERSHEY_SIMPLEX, 1.2, cv::Scalar(255, 255, 255), 2);
+
+      cv::Mat noir = cv::Mat::zeros(height, width, CV_8UC3);
+      std::string txt = "Lumiere insuffisante";
+
+      // 1) Calcul de la taille max du texte (ratio basé sur l'image)
+      double maxWidthRatio =
+          0.80; // le texte doit rentrer dans 80% de la largeur
+      double maxHeightRatio = 0.20; // et 20% de la hauteur
+
+      // 2) Essai de différentes tailles de police (décrément)
+      double fontScale = 2.0; // on commence large et on réduit
+      int thickness = 2;
+
+      int baseline = 0;
+      cv::Size textSize;
+
+      while (fontScale > 0.1) {
+        textSize = cv::getTextSize(txt, cv::FONT_HERSHEY_SIMPLEX, fontScale,
+                                   thickness, &baseline);
+
+        if (textSize.width <= width * maxWidthRatio &&
+            textSize.height <= height * maxHeightRatio) {
+          break; // taille correcte
+        }
+        fontScale *= 0.8; // réduire la taille progressivement
+      }
+
+      // 3) Centrer le texte
+      cv::Point org((width - textSize.width) / 2,
+                    (height + textSize.height) / 2);
+
+      // 4) Dessiner
+      cv::putText(noir, txt, org, cv::FONT_HERSHEY_SIMPLEX, fontScale,
+                  cv::Scalar(255, 255, 255), thickness);
+
       cv::imshow("Surveillance vidéo", noir);
       continue;
     }
